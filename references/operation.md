@@ -14,6 +14,8 @@ Without settings the tool discovers the current checkout, including from a subdi
 }
 ```
 
+Keep checkouts, settings, reports and build outputs under your home, the current working directory or a temporary directory. Paths are resolved before checking these boundaries. For an external drive, start from a trusted parent on that drive. Use absolute XDG directory settings and a regular, user-owned config file without shared write permissions. Use your own private output directory.
+
 Explicit `--checkout PATH` entries join the configured list. Limit the job with positional repository names. `--all` selects the owned repositories found among those clones. It cannot find unregistered clones, cloud sessions, stashes or another person's unpublished work. If independent clones for the same repo are detected, reconcile their activity first.
 
 ## Decision rules

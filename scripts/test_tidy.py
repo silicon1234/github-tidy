@@ -528,6 +528,10 @@ class Project(unittest.TestCase):
 
         for args in (
             ["--apply"],
+            [NAME, "--merge", "owner/demo#0@" + self.first],
+            [NAME, "--merge", "owner/demo#" + "1" * 10000 + "@" + self.first],
+            ["owner/../demo"],
+            ["owner/demo/extra"],
             ["--ap", NAME],
             ["--only", "work"],
             ["--restore", "run", "--deep"],
@@ -539,6 +543,43 @@ class Project(unittest.TestCase):
             ):
                 with self.assertRaises(SystemExit):
                     tidy.options()
+
+    def test_merge_selector_exact(self):
+        import sys
+
+        with patch.object(
+            sys, "argv", ["github-tidy", NAME, "--merge", NAME + "#123@" + self.first]
+        ):
+            self.assertEqual(tidy.options().intents, {NAME: {123: self.first}})
+
+    def test_directory_boundaries(self):
+        import local_paths
+
+        with self.assertRaises(ValueError):
+            local_paths.directory("relative", absolute=True)
+        link = self.out / "outside"
+        link.symlink_to(Path("/"), target_is_directory=True)
+        with self.assertRaises(ValueError):
+            local_paths.directory(link)
+        shared = self.out / "shared"
+        shared.mkdir(mode=0o700)
+        shared.chmod(0o777)
+        with self.assertRaises(ValueError):
+            local_paths.writable_directory(shared / "dist")
+        with (
+            self.assertRaises(ValueError),
+            patch.dict(os.environ, {"TMPDIR": str(shared)}),
+            change.sync_lock(),
+        ):
+            self.fail("unsafe temporary directory")
+
+    def test_settings_link_rejected(self):
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.out)}):
+            path = self.out / "github-tidy/config.json"
+            path.parent.mkdir()
+            path.symlink_to(self.repo / "readme")
+            with self.assertRaises(s.Stop):
+                s.config()
 
     def test_private_config_and_urls(self):
         for url in (

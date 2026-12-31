@@ -7,15 +7,19 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+import local_paths
 import plan
 import service as s
 
 
 @contextmanager
 def sync_lock():
-    lock = Path(os.environ.get("TMPDIR") or "/tmp") / "repo-sync.lock.d"
+    tmp = os.environ.get("TMPDIR") or "/tmp"
+    if not os.path.isabs(tmp):
+        raise s.Stop("TMPDIR must be absolute")
+    lock = local_paths.writable_directory(tmp) / "repo-sync.lock.d"
     try:
-        lock.mkdir()
+        lock.mkdir(mode=0o700)
     except FileExistsError:
         raise s.Stop("Repo sync or another cleanup is active. No lock was removed.")
     try:

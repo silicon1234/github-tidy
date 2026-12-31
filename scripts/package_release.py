@@ -7,6 +7,8 @@ import stat
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+import local_paths
+
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     ".github/workflows/checks.yml",
@@ -20,6 +22,7 @@ FILES = (
     "scripts/change.py",
     "scripts/demo.py",
     "scripts/inspect_history.py",
+    "scripts/local_paths.py",
     "scripts/package_release.py",
     "scripts/plan.py",
     "scripts/service.py",
@@ -41,7 +44,8 @@ def build(root, out):
     )
     if not match:
         raise ValueError("CLI version missing")
-    out.mkdir(parents=True, exist_ok=True)
+    out = local_paths.writable_directory(out)
+    out.mkdir(parents=True, mode=0o700, exist_ok=True)
     archive = out / ("github-tidy-" + match[1].decode() + ".zip")
     check = archive.with_suffix(".zip.sha256")
     if check.exists() or check.is_symlink():

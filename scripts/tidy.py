@@ -15,6 +15,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 
+import local_paths
 import plan
 import service as s
 
@@ -47,7 +48,10 @@ def for_disk(report, include_context=False):
 
 
 def output_folder(parent, ident, demo=False):
-    folder = parent.expanduser().resolve() / ident
+    try:
+        folder = local_paths.writable_directory(parent) / ident
+    except ValueError as exc:
+        raise s.Stop(str(exc)) from None
     if not demo:
         skill_root = Path(__file__).resolve().parents[1]
         if folder.is_relative_to(skill_root) or any(
@@ -215,7 +219,7 @@ def options():
         allow_abbrev=False,
         epilog="Start with --demo. With no options, preview configured clones or the current checkout.",
     )
-    a.add_argument("--version", action="version", version="%(prog)s 0.3.0")
+    a.add_argument("--version", action="version", version="%(prog)s 0.3.1")
     a.add_argument(
         "--include-context",
         action="store_true",
@@ -318,14 +322,27 @@ def options():
         args.repo or args.checkout or args.keep or args.all or args.include_local
     ):
         a.error("use --demo alone or with --out")
+    for name in args.repo:
+        owner, _, project = name.partition("/")
+        if (
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", owner)
+            or not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", project)
+            or project in (".", "..")
+        ):
+            a.error("expected a GitHub OWNER/REPO name")
     args.intents = {}
     for value in args.merge:
-        m = re.fullmatch(r"([\w.-]+/[\w.-]+)#(\d+)@([a-f0-9]{40})", value)
-        if not m or m[1] not in args.repo:
+        name, _, selection = value.partition("#")
+        number, _, sha = selection.partition("@")
+        if (
+            name not in args.repo
+            or not re.fullmatch(r"[1-9][0-9]{0,9}", number)
+            or not re.fullmatch(r"[a-f0-9]{40}", sha)
+        ):
             a.error(
                 "--merge needs a matching positional repository and OWNER/REPO#N@FULL_SHA"
             )
-        args.intents.setdefault(m[1], {})[int(m[2])] = m[3]
+        args.intents.setdefault(name, {})[int(number)] = sha
     return args
 
 
@@ -445,11 +462,13 @@ def main():
     args.keep += cfg.get("keep", [])
     paths = s.discover(args.checkout)
     login, owned = s.inventory()
-    names = sorted(set(args.repo) if args.repo else set(paths) & set(owned))
+    requested = set(args.repo)
+    if requested - owned.keys():
+        raise s.Stop("Unknown or unowned repository")
+    # Use the authoritative account inventory for all subprocess arguments.
+    names = sorted(name for name in owned if name in (requested or paths))
     if not names:
         raise s.Stop("No owned repositories match these checkouts")
-    if set(names) - owned.keys():
-        raise s.Stop("Unknown or unowned repository " + str(set(names) - owned.keys()))
     if set(names) - paths.keys():
         raise s.Stop(
             "Missing checkout for "

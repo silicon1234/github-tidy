@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
+import local_paths
+
 BASE = Path.home()
 HOST = "github.com"
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -173,17 +175,27 @@ def report_parent():
     if sys.platform == "darwin":
         return BASE / "Library/Application Support/GitHub Tidy"
     return (
-        Path(os.environ.get("XDG_STATE_HOME") or BASE / ".local/state") / "github-tidy"
+        local_paths.directory(
+            os.environ.get("XDG_STATE_HOME") or BASE / ".local/state", absolute=True
+        )
+        / "github-tidy"
     )
 
 
 def config():
-    path = (
-        Path(os.environ.get("XDG_CONFIG_HOME") or BASE / ".config")
-        / "github-tidy/config.json"
+    base = local_paths.directory(
+        os.environ.get("XDG_CONFIG_HOME") or BASE / ".config", absolute=True
     )
+    path = base / "github-tidy/config.json"
+    if path.parent.is_symlink() or path.is_symlink():
+        raise Stop(
+            "Use a regular configuration file outside symlinked settings folders"
+        )
     if not path.exists():
         return {}
+    info = path.stat()
+    if not path.is_file() or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+        raise Stop("Use an owned configuration file without shared write access")
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) - {"checkouts", "exclude", "keep"}:
         raise Stop("Expected checkouts, exclude or keep in " + str(path))
@@ -207,8 +219,10 @@ def repo_name(url):
 
 def discover(extra):
     # Never scan a home directory. No settings are loaded from a repository.
-    paths = [Path(v).expanduser() for v in config().get("checkouts", [])]
-    explicit = [Path(v).expanduser() for v in extra]
+    paths = [
+        local_paths.directory(v, absolute=True) for v in config().get("checkouts", [])
+    ]
+    explicit = [local_paths.directory(v) for v in extra]
     if not paths and not explicit:
         here = Path.cwd()
         checkout = next(
