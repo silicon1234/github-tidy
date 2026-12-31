@@ -1,0 +1,19 @@
+# Private settings, reports, recovery data and local build output
+config.json
+.env
+.env.*
+*.bundle
+*.patch
+*.diff
+*.log
+*.part
+report.json
+report.md
+branches.csv
+*.zip
+*.zip.sha256
+dist/
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/

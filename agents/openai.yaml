@@ -1,0 +1,4 @@
+interface:
+  display_name: "GitHub Tidy"
+  short_description: "Review branches, rehearse merges and recover retired work"
+  default_prompt: "Use $github-tidy to audit my GitHub branches, explain what is safe to retire and leave everything unchanged."
