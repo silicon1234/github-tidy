@@ -17,7 +17,9 @@ def directory(value, *, absolute=False):
         raw = str(Path.home()) + raw[1:]
     if raw.startswith("~") or (absolute and not os.path.isabs(raw)):
         raise ValueError("Use an absolute path or ~/ for a settings directory")
-    resolved = os.path.realpath(raw)
+    resolved = os.path.normpath(os.path.realpath(raw))
+    if any(part.casefold() == ".git" for part in Path(resolved).parts):
+        raise ValueError("Choose a directory outside Git metadata")
     roots = (
         Path.home(),
         Path.cwd(),
@@ -29,9 +31,11 @@ def directory(value, *, absolute=False):
         base = os.path.realpath(root)
         if base == os.sep:
             continue
-        if resolved == base or resolved.startswith(base + os.sep):
-            if ".git" in Path(resolved).parts:
-                raise ValueError("Choose a directory outside Git metadata")
+        if resolved == base:
+            return Path(base)
+        # Check the separator too: a sibling with a shared prefix is outside.
+        prefix = base + os.sep
+        if resolved.startswith(prefix):
             return Path(resolved)
     raise ValueError(
         "Choose a location under your home, current directory or temporary directory"

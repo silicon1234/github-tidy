@@ -557,6 +557,14 @@ class Project(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             local_paths.directory("relative", absolute=True)
+        with self.assertRaises(ValueError):
+            local_paths.directory(self.out / ".GIT" / "config")
+        with (
+            patch.object(Path, "home", return_value=Path("/sandbox/home")),
+            patch.object(Path, "cwd", return_value=Path("/sandbox/project")),
+        ):
+            with self.assertRaises(ValueError):
+                local_paths.directory("/sandbox/home-other")
         link = self.out / "outside"
         link.symlink_to(Path("/"), target_is_directory=True)
         with self.assertRaises(ValueError):
