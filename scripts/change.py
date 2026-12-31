@@ -42,7 +42,7 @@ def transaction(path, lines):
 def verify_bundle(repo, destination, candidates):
     """Create a self-contained archive of the selected tips before any mutation."""
     expected = {"refs/heads/" + c["branch"]: c["sha"] for c in candidates}
-    if not expected or destination.exists():
+    if not expected or destination.is_symlink() or destination.exists():
         raise s.Stop("Missing candidates or backup already exists")
     # repo is the isolated bare store, never the source checkout.
     transaction(repo, [f"create {ref} {h}" for ref, h in expected.items()])
@@ -50,16 +50,16 @@ def verify_bundle(repo, destination, candidates):
         repo,
         "bundle",
         "create",
-        str(destination.resolve()),
+        str(destination),
         "--stdin",
         stdin="".join(ref + "\n" for ref in expected),
         timeout=900,
     )
     with tempfile.TemporaryDirectory(prefix="tidy-verify-") as sandbox:
         s.git(sandbox, "init", "--bare", "--template=", "-q")
-        s.git(sandbox, "bundle", "verify", str(destination.resolve()), timeout=900)
+        s.git(sandbox, "bundle", "verify", str(destination), timeout=900)
         lines = s.git(
-            sandbox, "bundle", "unbundle", str(destination.resolve()), timeout=900
+            sandbox, "bundle", "unbundle", str(destination), timeout=900
         ).splitlines()
         if {item.split()[1]: item.split()[0] for item in lines} != expected:
             raise s.Stop("Backup tips differ from the reviewed set")
@@ -151,7 +151,7 @@ def snapshot(row, login, info):
     return latest
 
 
-def execute(row, repo, login, info, refs, merged, args, ident, persist):
+def execute(row, repo, login, info, refs, merged, args, ident, persist, *, run_dir):
     name, path = row["name"], Path(row["checkout"])
     candidates = [c for c in row["branches"] if c["action"] == "retire"]
     # Deep comparisons are local evidence, not part of GitHub PR identity.
@@ -171,7 +171,18 @@ def execute(row, repo, login, info, refs, merged, args, ident, persist):
         persist()
 
     if candidates:
-        destination = args.run_dir / (name.split("/")[1] + ".bundle")
+        # Use only the private folder created by this invocation. Recheck it
+        # just before handing committed history to Git.
+        folder = local_paths.writable_directory(run_dir)
+        if folder != run_dir or folder.stat().st_mode & 0o077:
+            raise s.Stop("The backup folder changed or is no longer private")
+        project = name.partition("/")[2]
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", project) or project in (
+            ".",
+            "..",
+        ):
+            raise s.Stop("Invalid repository name for backup")
+        destination = folder / (project + ".bundle")
         verify_bundle(repo, destination, candidates)
         row["bundle"] = destination.name
         record(

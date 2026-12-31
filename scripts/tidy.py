@@ -438,7 +438,6 @@ def main():
         datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex[:8]
     )
     folder = output_folder(args.out or s.report_parent(), ident, args.demo)
-    args.run_dir = folder
     report = dict(
         id=ident, mode="apply" if args.apply else "read-only preview", repos=[]
     )
@@ -565,6 +564,7 @@ def main():
                                 args,
                                 ident,
                                 persist,
+                                run_dir=folder,
                             )
                     print(
                         dict(Counter(b["action"] for b in row["branches"])),

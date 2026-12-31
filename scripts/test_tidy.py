@@ -28,6 +28,7 @@ class Project(unittest.TestCase):
         ]
         for path in (self.repo, self.remote, self.tmp, self.out):
             path.mkdir()
+        self.out.chmod(0o700)
         self.use(patch.dict(os.environ, {"TMPDIR": str(root)}))
         self.use(
             patch.dict(
@@ -75,7 +76,6 @@ class Project(unittest.TestCase):
         self.use(patch.object(s, "discover", return_value={NAME: self.repo}))
         self.use(patch.object(s, "activity", return_value=(set(), set())))
         self.args = SimpleNamespace(
-            run_dir=self.out,
             include_local=True,
             intents={},
             keep=[],
@@ -154,6 +154,7 @@ class Project(unittest.TestCase):
             self.args,
             ID,
             self.persist,
+            run_dir=self.out.resolve(),
         )
 
     def test_full_apply_restore_repeat(self):
@@ -395,6 +396,19 @@ class Project(unittest.TestCase):
         with self.assertRaises(s.Stop):
             self.execute()
         self.assertIn("completed", self.heads())
+
+    def test_backup_target_must_be_private_and_unlinked(self):
+        self.analyze()
+        self.out.chmod(0o755)
+        with self.assertRaises(s.Stop):
+            self.execute()
+        self.out.chmod(0o700)
+        target = self.repo / "absent"
+        (self.out / "demo.bundle").symlink_to(target)
+        with self.assertRaises(s.Stop):
+            self.execute()
+        self.assertFalse(target.exists())
+        self.assertEqual(self.heads(), self.refs)
 
     def test_bundle_verification_failure_blocks_writes(self):
         self.analyze()
