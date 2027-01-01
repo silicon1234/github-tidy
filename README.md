@@ -2,6 +2,13 @@
 
 A one-off branch review for people working across multiple checkouts, long-lived integration branches and parallel coding sessions. Run it from a terminal or give the bundled skill to a local coding agent. The default is a read-only preview.
 
+## Which tool should I use?
+
+- **Which branches can I retire?** GitHub Tidy checks your private GitHub repos for merged branches, open pull requests and active worktrees. The default preview is read-only. If you choose to delete branches, Tidy tests the backup first.
+- **Which changes should I keep?** [Git Remainder](https://github.com/silicon1234/git-remainder) rehearses merges locally and lets you export selected files as a verified patch. It never deletes branches.
+
+If Tidy flags a branch for review and you only need one test file, use Remainder to [recover that file](https://github.com/silicon1234/git-remainder#recover-a-file) without merging the whole branch.
+
 ## Try it offline
 
 From the unpacked folder, run the demo. It needs Git and Python, with no GitHub login or model.
